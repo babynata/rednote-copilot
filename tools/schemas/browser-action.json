@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BrowserAction",
+  "type": "object",
+  "required": ["action", "target"],
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": ["navigate", "click", "fill", "extract", "screenshot", "scroll", "wait", "refresh"]
+    },
+    "target": {
+      "type": "object",
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "enum": ["url", "selector", "xpath", "text", "coordinates"] },
+        "value": { "type": "string" },
+        "fallback_selectors": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "data": { "type": "object" },
+    "options": {
+      "type": "object",
+      "properties": {
+        "timeout": { "type": "number", "default": 5000 },
+        "retry_policy": { "enum": ["none", "exponential"], "default": "exponential" },
+        "max_retries": { "type": "number", "default": 3 },
+        "wait_for": { "type": "string" },
+        "scroll_into_view": { "type": "boolean", "default": true }
+      }
+    }
+  }
+}

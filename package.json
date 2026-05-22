@@ -1,0 +1,14 @@
+{
+  "name": "xhs-skills",
+  "version": "1.0.0",
+  "description": "Xiaohongshu atomic skills with eval pipeline",
+  "scripts": {
+    "eval": "agent-skills-eval ./skills --baseline --strict --report",
+    "eval:static": "npx @effectorhq/skill-eval ./skills --static-only",
+    "validate:schemas": "node scripts/validate-schemas.js"
+  },
+  "devDependencies": {
+    "agent-skills-eval": "^1.0.0",
+    "@effectorhq/skill-eval": "^0.1.0"
+  }
+}

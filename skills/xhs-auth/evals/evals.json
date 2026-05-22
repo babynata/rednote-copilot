@@ -1,0 +1,43 @@
+{
+  "skill_name": "xhs-auth",
+  "version": "1.0.0",
+  "evals": [
+    {
+      "id": "auth_qrcode_init",
+      "name": "QR code login initiation",
+      "prompt": "Authenticate to xiaohongshu using QR code method",
+      "expected_output": "Returns awaiting_human status with screenshot_url and 120s timeout",
+      "assertions": [
+        "output.status === 'awaiting_human'",
+        "output.screenshot_url exists",
+        "output.timeout === 120000",
+        "output.state.phase === 'authenticating'"
+      ]
+    },
+    {
+      "id": "auth_cookie_success",
+      "name": "Cookie restore success",
+      "prompt": "Restore session using provided cookies",
+      "files": ["evals/files/sample-cookies.json"],
+      "expected_output": "Returns is_valid=true with 24h expiry",
+      "assertions": [
+        "output.auth.is_valid === true",
+        "output.auth.method === 'cookie'",
+        "output.auth.expires_at > now() + 80000",
+        "output.state.phase === 'authenticated'"
+      ]
+    },
+    {
+      "id": "auth_max_retry",
+      "name": "Max retry exceeded",
+      "prompt": "Attempt SMS login 6 times with wrong codes",
+      "expected_output": "Returns AUTH_MAX_RETRY fatal error after 5th attempt",
+      "assertions": [
+        "output.error.code === 'AUTH_MAX_RETRY'",
+        "output.error.severity === 'fatal'",
+        "output.error.recoverable === false",
+        "output.fallback_output.status === 'degraded'"
+      ]
+    }
+  ]
+}

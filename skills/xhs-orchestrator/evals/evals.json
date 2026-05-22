@@ -1,0 +1,41 @@
+{
+  "skill_name": "xhs-orchestrator",
+  "version": "1.0.0",
+  "evals": [
+    {
+      "id": "orch_search_only",
+      "name": "Search-only workflow",
+      "prompt": "Run search_only workflow for keyword '旅行' with limit 3",
+      "expected_output": "Executes auth then search, returns extracted results",
+      "assertions": [
+        "output.steps_executed contains 'auth'",
+        "output.steps_executed contains 'search'",
+        "!output.steps_executed contains 'publish'",
+        "output.results.extracted.length <= 3"
+      ]
+    },
+    {
+      "id": "orch_full_pipeline",
+      "name": "Full search and publish pipeline",
+      "prompt": "Run search_and_publish workflow",
+      "expected_output": "Executes auth -> search -> publish in sequence",
+      "assertions": [
+        "output.steps_executed[0] === 'auth'",
+        "output.steps_executed[1] === 'search'",
+        "output.steps_executed[2] === 'publish'",
+        "output.results.published_url exists"
+      ]
+    },
+    {
+      "id": "orch_auth_failure",
+      "name": "Auth failure halts workflow",
+      "prompt": "Run workflow with guaranteed auth failure",
+      "expected_output": "Workflow blocked at auth step, no search or publish attempted",
+      "assertions": [
+        "output.error.code === 'WORKFLOW_BLOCKED'",
+        "output.steps_executed.length === 1",
+        "output.steps_executed[0] === 'auth'"
+      ]
+    }
+  ]
+}

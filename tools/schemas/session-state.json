@@ -1,0 +1,98 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SessionState",
+  "type": "object",
+  "required": ["phase", "auth", "browser", "context", "resource_usage", "meta"],
+  "properties": {
+    "phase": { "enum": ["idle", "authenticating", "authenticated", "searching", "extracting", "publishing", "error", "completed"] },
+    "auth": {
+      "type": "object",
+      "required": ["method", "expires_at", "is_valid", "refresh_count"],
+      "properties": {
+        "method": { "enum": ["qrcode", "sms", "cookie", "none"] },
+        "expires_at": { "type": "number" },
+        "is_valid": { "type": "boolean" },
+        "refresh_count": { "type": "number" }
+      }
+    },
+    "browser": {
+      "type": "object",
+      "required": ["current_url", "page_title", "viewport", "user_agent", "last_action_timestamp", "screenshot_count"],
+      "properties": {
+        "current_url": { "type": "string" },
+        "page_title": { "type": "string" },
+        "viewport": {
+          "type": "object",
+          "properties": {
+            "width": { "type": "number" },
+            "height": { "type": "number" }
+          }
+        },
+        "user_agent": { "type": "string" },
+        "last_action_timestamp": { "type": "number" },
+        "screenshot_count": { "type": "number" }
+      }
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "task_id": { "type": "string" },
+        "search_keyword": { "type": "string" },
+        "extracted_results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": { "type": "string" },
+              "link": { "type": "string" },
+              "likes": { "type": "number" },
+              "author": { "type": "string" },
+              "extracted_at": { "type": "number" }
+            }
+          }
+        },
+        "draft_content": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string" },
+            "body": { "type": "string" },
+            "images": { "type": "array", "items": { "type": "string" } },
+            "tags": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "resource_usage": {
+      "type": "object",
+      "required": ["total_input_tokens", "total_output_tokens", "total_tool_calls", "total_screenshot_mb", "estimated_cost_usd"],
+      "properties": {
+        "total_input_tokens": { "type": "number" },
+        "total_output_tokens": { "type": "number" },
+        "total_tool_calls": { "type": "number" },
+        "total_screenshot_mb": { "type": "number" },
+        "estimated_cost_usd": { "type": "number" }
+      }
+    },
+    "error": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "severity": { "enum": ["fatal", "recoverable", "warning"] },
+        "recoverable": { "type": "boolean" },
+        "last_failed_action": { "type": "string" },
+        "retry_count": { "type": "number" },
+        "max_retries": { "type": "number" }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "required": ["skill_version", "agent_harness", "created_at", "updated_at"],
+      "properties": {
+        "skill_version": { "type": "string" },
+        "agent_harness": { "enum": ["claude-code", "gemini-cli", "codex", "custom"] },
+        "created_at": { "type": "number" },
+        "updated_at": { "type": "number" }
+      }
+    }
+  }
+}

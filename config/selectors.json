@@ -1,0 +1,41 @@
+{
+  "version": "1.0.0",
+  "platform": "xiaohongshu",
+  "last_verified": "2026-05-22",
+  "selectors": {
+    "login": {
+      "qrcode_trigger": {
+        "primary": "[data-testid='login-qrcode']",
+        "fallbacks": [".login-qrcode", "button:has-text('扫码登录')"]
+      },
+      "sms_phone_input": {
+        "primary": "input[placeholder*='手机号']",
+        "fallbacks": ["[data-testid='phone-input']", "input[type='tel']"]
+      }
+    },
+    "search": {
+      "input": {
+        "primary": "[data-testid='search-input']",
+        "fallbacks": ["input[placeholder*='搜索']", "input[type='search']"]
+      },
+      "result_card": {
+        "primary": "[data-testid='note-card']",
+        "fallbacks": [".note-item", "div[class*='note']"]
+      }
+    },
+    "publish": {
+      "editor_title": {
+        "primary": "[data-testid='editor-title']",
+        "fallbacks": ["textarea[placeholder*='标题']", "input[placeholder*='标题']"]
+      }
+    }
+  },
+  "retry_policies": {
+    "default": {
+      "strategy": "exponential",
+      "max_retries": 3,
+      "base_delay_ms": 1000,
+      "max_delay_ms": 8000
+    }
+  }
+}

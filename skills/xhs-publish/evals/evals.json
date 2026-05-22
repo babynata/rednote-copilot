@@ -1,0 +1,49 @@
+{
+  "skill_name": "xhs-publish",
+  "version": "1.0.0",
+  "evals": [
+    {
+      "id": "publish_happy_path",
+      "name": "Normal publish with valid draft",
+      "prompt": "Publish a note with title 'Test', body 'Content', images ['/tmp/img.jpg']",
+      "expected_output": "Returns published_url and published_at",
+      "assertions": [
+        "output.published_url contains 'xiaohongshu.com'",
+        "output.published_at > 0",
+        "output.state.phase === 'completed'"
+      ]
+    },
+    {
+      "id": "publish_invalid_draft",
+      "name": "Missing required fields",
+      "prompt": "Publish draft with empty title and no images",
+      "expected_output": "Returns INVALID_INPUT with specific missing fields",
+      "assertions": [
+        "output.error.code === 'INVALID_INPUT'",
+        "output.error.detail.missing contains 'title'",
+        "output.error.detail.missing contains 'images'"
+      ]
+    },
+    {
+      "id": "publish_policy_violation",
+      "name": "Content policy rejection",
+      "prompt": "Publish draft with sensitive content",
+      "expected_output": "Returns CONTENT_POLICY_VIOLATION fatal error",
+      "assertions": [
+        "output.error.code === 'CONTENT_POLICY_VIOLATION'",
+        "output.error.severity === 'fatal'",
+        "output.error.recoverable === false"
+      ]
+    },
+    {
+      "id": "publish_unauth",
+      "name": "Unauthenticated publish attempt",
+      "prompt": "Publish without valid session",
+      "expected_output": "Returns UNAUTHENTICATED with xhs-auth suggestion",
+      "assertions": [
+        "output.error.code === 'UNAUTHENTICATED'",
+        "output.suggested_recovery[0].skill === 'xhs-auth'"
+      ]
+    }
+  ]
+}

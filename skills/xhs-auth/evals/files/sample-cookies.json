@@ -1,0 +1,11 @@
+{
+  "mock": true,
+  "cookies": [
+    {
+      "name": "webId",
+      "value": "mock-session-id",
+      "domain": ".xiaohongshu.com",
+      "path": "/"
+    }
+  ]
+}

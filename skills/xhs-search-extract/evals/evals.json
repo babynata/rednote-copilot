@@ -1,0 +1,50 @@
+{
+  "skill_name": "xhs-search-extract",
+  "version": "1.0.0",
+  "evals": [
+    {
+      "id": "search_happy_path",
+      "name": "Normal search with 3 results",
+      "prompt": "Search xiaohongshu for 'AI产品经理' and extract top 3 notes",
+      "expected_output": "Returns 3 structured results with title, link, likes, author",
+      "assertions": [
+        "output.results.length === 3",
+        "output.results[0].title is non-empty string",
+        "output.results[0].link contains 'xiaohongshu.com'",
+        "typeof output.results[0].likes === 'number'",
+        "output.state.phase === 'extracting'"
+      ]
+    },
+    {
+      "id": "search_empty",
+      "name": "Empty search results",
+      "prompt": "Search for non-existent keyword 'xyz123notexist'",
+      "expected_output": "Returns empty array without error status",
+      "assertions": [
+        "output.results.length === 0",
+        "!output.error",
+        "output.note contains 'No results'"
+      ]
+    },
+    {
+      "id": "search_unauth",
+      "name": "Unauthenticated search attempt",
+      "prompt": "Search without authentication",
+      "expected_output": "Returns UNAUTHENTICATED error with recovery suggestion",
+      "assertions": [
+        "output.error.code === 'UNAUTHENTICATED'",
+        "output.error.severity === 'recoverable'",
+        "output.suggested_recovery[0].skill === 'xhs-auth'"
+      ]
+    },
+    {
+      "id": "search_timeout",
+      "name": "Page timeout handling",
+      "prompt": "Search with simulated slow network (timeout scenario)",
+      "expected_output": "Returns SEARCH_UNAVAILABLE or triggers retry with degraded fallback",
+      "assertions": [
+        "(output.error.code === 'SEARCH_UNAVAILABLE' && output.error.severity === 'recoverable') || output.fallback_output.status === 'degraded'"
+      ]
+    }
+  ]
+}
