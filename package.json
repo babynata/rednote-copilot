@@ -1,7 +1,7 @@
 {
-  "name": "xhs-skills",
+  "name": "rednote-copilot",
   "version": "1.0.0",
-  "description": "Xiaohongshu atomic skills with eval pipeline",
+  "description": "RedNote Copilot — Atomic skill architecture for xiaohongshu automation with eval-driven development",
   "scripts": {
     "eval": "agent-skills-eval ./skills --baseline --strict --report",
     "eval:static": "npx @effectorhq/skill-eval ./skills --static-only",

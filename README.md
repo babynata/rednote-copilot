@@ -1,302 +1,316 @@
-# 小红书自动化发布工具
+# RedNote Copilot
 
-完全本地化的小红书内容生成、图片创建、预览确认和发布工具，无需依赖 n8n。
+> **AI-native automation for xiaohongshu (小红书 / RedNote), built as composable atomic skills.**
 
-## 使用方式
+RedNote Copilot is not a monolithic script. It is a **skill-first architecture** where every capability — authentication, search, publish, orchestration — is an independent, testable, and agent-callable unit. Each skill exposes a `SKILL.md` contract that any AI agent (Claude Code, Codex, Gemini CLI) can read and execute via Function Calling.
 
-本项目提供两种使用方式：
+---
 
-### 方式 1: 内容创作规范（推荐用于学习）
+## Why RedNote Copilot?
 
-使用 `SKILL.md` 作为内容创作规范的参考文档。这个文档包含了：
+### 1. Atomic Skills, Not Monolithic Scripts
 
-- ✅ **二极管标题法** - 快速生成吸引眼球的标题
-- ✅ **内容结构规范** - 开篇钩子、核心内容、互动引导
-- ✅ **标签策略** - 如何选择和使用标签
-- ✅ **图片规范** - 封面图和内容图的设计要求
-- ✅ **质量检查清单** - 确保内容质量
-- ✅ **优化技巧** - 提升内容效果的方法
+Traditional automation tools collapse auth, search, publish, and error handling into a single unmaintainable file. RedNote Copilot splits each concern into a **self-contained atomic skill** with its own interface, state contract, and eval suite.
 
-**适用场景**：
-- 学习小红书内容创作规范
-- 手动创作笔记时参考
-- 理解高质量笔记的标准
+| Skill | Responsibility | Allowed Tools |
+|:---|:---|:---|
+| `xhs-auth` | Login via QR / SMS / Cookie, session lifecycle | `browser_action`, `file_save` |
+| `xhs-search-extract` | Search notes and extract structured metadata | `browser_action`, `data_extract`, `file_save` |
+| `xhs-publish` | Publish drafts with title, body, images, tags | `browser_action`, `file_save` |
+| `xhs-orchestrator` | Compose end-to-end workflows (auth → search → publish) | Delegates to atomic skills only |
 
-### 方式 2: 自动化程序（推荐用于批量生成）
+**The orchestrator contains zero direct browser logic.** Every interaction goes through atomic skill interfaces. If a platform UI changes, you update one skill — not the entire codebase.
 
-使用 Python 程序自动生成和发布小红书笔记：
+### 2. Function Calling Native
 
-- ✅ **智能内容生成** - 二极管标题法、结构化正文、智能标签
-- ✅ **AI 图片生成** - 火山引擎 Doubao-Seedream 生成高质量封面和内容图
-- ✅ **交互式预览** - 浏览器实时预览、图片轮播、定时选择
-- ✅ **灵活发布** - 支持立即发布、定时发布、快速发布
-- ✅ **历史记录** - 自动记录所有生成和发布的历史
+Every skill ships with a `SKILL.md` written in **agent-executable format**:
 
-**适用场景**：
-- 批量生成小红书笔记
-- 自动化发布流程
-- 需要高效内容生产
+- YAML frontmatter declares `input_schema`, `output_schema`, and `allowed-tools`
+- Command sections describe exact flow steps with `browser_action` tool calls
+- Examples show real inputs and outputs
+- "When NOT to Use" sections prevent misuse (e.g., no auth bypass, no credential theft)
 
-**快速开始**：
+An AI agent reads `skills/xhs-auth/SKILL.md` and knows precisely how to call `authenticate` with `{ method: "qrcode" }`, what to expect back, and how to handle `AUTH_MAX_RETRY`.
+
+### 3. Standardized JSON Schemas
+
+All skills share two canonical schemas:
+
+- **`tools/schemas/browser-action.json`** — Unified interface for browser operations (`navigate`, `click`, `fill`, `extract`, `screenshot`, `scroll`, `wait`, `refresh`). Each action supports `fallback_selectors`, configurable `timeout`, and `retry_policy`.
+- **`tools/schemas/session-state.json`** — A state machine with 8 phases (`idle` → `authenticating` → `authenticated` → `searching` → `extracting` → `publishing` → `completed` | `error`). Tracks auth, browser context, extracted results, resource usage, and metadata.
+
+This means switching from Playwright to Puppeteer to a real CDP agent requires changing **one adapter** — not every skill.
+
+### 4. Selector Fallback Chains
+
+Platform UIs change. RedNote Copilot never relies on a single selector. Every selector in `config/selectors.json` defines a `primary` plus a `fallbacks` array:
+
+```json
+{
+  "qrcode_trigger": {
+    "primary": "[data-testid='login-qrcode']",
+    "fallbacks": [".login-qrcode", "button:has-text('扫码登录')"]
+  }
+}
+```
+
+If the primary selector fails, the adapter automatically tries fallbacks. If all fail, the skill returns `SELECTOR_OBSOLETE` (fatal) with a diagnostic screenshot — making failures **actionable** instead of silent.
+
+### 5. Structured Error Codes with Self-Healing
+
+Every error carries a `severity` (`fatal` | `recoverable` | `warning`) and, when applicable, a `suggested_recovery` array:
+
+| Code | Severity | Recovery Action |
+|:---|:---|:---|
+| `UNAUTHENTICATED` | recoverable | Auto-delegate to `xhs-auth.authenticate` |
+| `TIMEOUT` | recoverable | Exponential retry (2x delay, max 3) |
+| `RATE_LIMITED` | recoverable | Sleep 60s, retry, escalate |
+| `SELECTOR_OBSOLETE` | fatal | Human-in-the-loop maintenance required |
+| `AUTH_MAX_RETRY` | fatal | Manual authentication required |
+| `CONTENT_POLICY_VIOLATION` | fatal | Human review required |
+
+The orchestrator interprets `suggested_recovery` automatically. A recoverable auth error triggers re-authentication without human intervention. A fatal error halts the workflow and surfaces a clear next step.
+
+### 6. Eval-Driven Development
+
+Every skill includes `evals/evals.json` — a suite of testable assertions evaluated by an LLM judge:
+
 ```bash
-# 安装依赖
-pip install -r requirements.txt
+# Run all skill evals with baseline comparison
+npm run eval
 
-# 配置 API Key
-cp .env.example .env
-# 编辑 .env 文件，设置 XHS_API_KEY
+# Static validation (no LLM calls)
+npm run eval:static
 
-# 运行程序
-python run.py
+# Validate JSON schemas
+npm run validate:schemas
+```
+
+Evals cover happy paths, edge cases (empty results, timeouts), and security scenarios (unauthenticated access attempts). The CI pipeline fails if the pass rate drops below 80%.
+
+### 7. State Machine Lifecycle
+
+Session state is not an afterthought. It is a first-class citizen with strict phase transitions:
+
+```
+                    ┌─────────────┐
+                    │    idle     │
+                    └──────┬──────┘
+                           │ authenticate()
+                    ┌──────▼──────┐
+                    │authenticating│
+                    └──────┬──────┘
+                           │ success
+                    ┌──────▼──────┐     ┌─────────────┐
+         ┌─────────│authenticated│◄────┤   verify()  │
+         │         └──────┬──────┘     │ (refresh)   │
+         │                │ search()   └─────────────┘
+         │         ┌──────▼──────┐
+         │         │  searching  │
+         │         └──────┬──────┘
+         │                │ extract()
+         │         ┌──────▼──────┐
+         │         │ extracting  │
+         │         └──────┬──────┘
+         │                │ publish()
+         │         ┌──────▼──────┐
+         │         │ publishing  │
+         │         └──────┬──────┘
+         │                │ done
+         │         ┌──────▼──────┐
+         └────────►│  completed  │
+                   └─────────────┘
+                           │
+              error()      │
+         ┌─────────────────┘
+         │
+    ┌────▼────┐
+    │  error  │
+    └─────────┘
+```
+
+State is persisted to `/tmp/session-state.json` after every phase change. Skills can resume from any phase without repeating completed work.
+
+### 8. Human-in-the-Loop by Design
+
+Automation does not mean unsupervised. RedNote Copilot explicitly supports human collaboration:
+
+- **QR login**: Agent captures screenshot, user scans code, agent polls for completion
+- **SMS login**: Agent fills phone number, user inputs code, agent completes flow
+- **Preview gates**: Content generation and image creation are intentionally outside the publish skill — the orchestrator can pause for human approval before calling `xhs-publish`
+
+Cookie-based auth is available for fully headless runs, but human-in-the-loop is always the safest default.
+
+---
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                      Agent / CLI                             │
+│  (Claude Code, Codex, Gemini CLI, Custom Agent)              │
+└──────────────────────┬──────────────────────────────────────┘
+                       │ reads SKILL.md, calls via Function Calling
+┌──────────────────────▼──────────────────────────────────────┐
+│                    Atomic Skills                             │
+│  ┌─────────────┐  ┌─────────────────┐  ┌─────────────────┐  │
+│  │  xhs-auth   │  │xhs-search-extract│  │  xhs-publish    │  │
+│  │  SKILL.md   │  │    SKILL.md     │  │   SKILL.md      │  │
+│  │  evals.json │  │   evals.json    │  │   evals.json    │  │
+│  └──────┬──────┘  └────────┬────────┘  └────────┬────────┘  │
+│         │                  │                    │            │
+│         └──────────────────┴────────────────────┘            │
+│                            │                                 │
+│                   ┌────────▼────────┐                        │
+│                   │ xhs-orchestrator │                        │
+│                   │    SKILL.md      │                        │
+│                   │   evals.json     │                        │
+│                   └────────┬─────────┘                        │
+└────────────────────────────┼─────────────────────────────────┘
+                             │ delegates browser_action calls
+┌────────────────────────────▼─────────────────────────────────┐
+│              browser_action Adapter (Python)                 │
+│         (Playwright / Puppeteer / CDP — swappable)           │
+└────────────────────────────┬─────────────────────────────────┘
+                             │
+                    ┌────────▼────────┐
+                    │  xiaohongshu.com │
+                    └─────────────────┘
 ```
 
 ---
 
-## 特性
+## Quick Start
 
-- ✅ **智能内容生成** - 二极管标题法、结构化正文、智能标签
-- ✅ **AI 图片生成** - 火山引擎 Doubao-Seedream 生成高质量封面和内容图
-- ✅ **交互式预览** - 浏览器实时预览、图片轮播、定时选择
-- ✅ **单文件运行** - 单个 Python 文件，无需构建
-- ✅ **简单配置** - 支持环境变量或交互式输入
-- ✅ **灵活发布** - 支持立即发布、定时发布、快速发布
+### Prerequisites
 
-## 快速开始
+- Python >= 3.10
+- Node.js >= 18
+- Playwright (for browser automation)
 
-如果您想使用自动化程序生成和发布小红书笔记，请按以下步骤操作：
-
-### 1. 安装依赖
+### Install
 
 ```bash
+# Clone
+git clone <repo-url>
+cd rednote-copilot
+
+# Python dependencies
 pip install -r requirements.txt
+playwright install chromium
+
+# Node dependencies (for evals)
+npm install
 ```
 
-### 2. 配置
+### Validate Schemas
 
 ```bash
-# 复制示例配置
-cp .env.example .env
-
-# 编辑 .env 文件，设置火山引擎 API Key
+npm run validate:schemas
+# ✓ tools/schemas/browser-action.json
+# ✓ tools/schemas/session-state.json
+# ✓ config/selectors.json
+# All schemas valid.
 ```
 
-**必需配置**：
-```env
-XHS_API_KEY=your_api_key_here
-```
-
-**可选配置**：
-```env
-XHS_API_ENDPOINT=https://ark.cn-beijing.volces.com/api/v3
-XHS_MODEL=doubao-seed-1-8-251228
-XHS_IMAGE_MODEL=doubao-seedream-4-5-251128
-XHS_OUTPUT_DIR=./output
-```
-
-### 3. 运行
+### Run Evals
 
 ```bash
-# 交互式模式
-python run.py
+# Static validation (fast, no LLM calls)
+npm run eval:static
 
-# 命令行模式
-python run.py -t "AI写作工具" -w 600
-
-# 快速发布（跳过预览）
-python run.py -t "效率工具" -q
+# Full eval suite with LLM judge (requires OPENAI_API_KEY)
+npm run eval
 ```
 
-**详细配置说明和参数选项，请查看下方的"使用方法"章节。**
+### Use a Skill
 
-如需了解内容创作规范，请查看 `SKILL.md` 文件。
-
-## 使用方法
-
-### 交互式模式
-
-运行 `python run.py` 后，程序会提示你输入：
-
-1. **主题/选题** - 你想写什么
-2. **账号** - 发布到哪个账号
-3. **字数** - 正文字数（默认 500）
-4. **背景** - 相关背景信息（可选）
-
-然后会自动：
-- 生成标题、正文、标签
-- 生成封面图和内容图
-- 在浏览器中预览
-- 等待你的确认
-- 发布或定时发布
-
-### 命令行参数
+Each skill is self-documenting. Read its `SKILL.md` for exact usage:
 
 ```bash
-python run.py [选项]
-
-选项:
-  -t, --topic TEXT       主题/选题
-  -a, --account TEXT     账号名称
-  -w, --words INT        字数（默认：500）
-  -c, --context TEXT     背景信息
-  -q, --quick            快速发布（跳过预览）
-  -g, --generate-only    只生成内容，不发布
-  --dry-run             模拟运行，不实际发布
-  --help                显示帮助信息
+cat skills/xhs-auth/SKILL.md      # Authentication flows
+cat skills/xhs-publish/SKILL.md   # Publishing workflow
+cat skills/xhs-orchestrator/SKILL.md  # End-to-end composition
 ```
-
-### 配置方式
-
-支持三种配置方式（优先级从高到低）：
-
-1. **环境变量** - 最高优先级
-2. **.env 文件** - 自动加载（推荐）
-3. **交互式输入** - 运行时提示
-
-**必需配置**：
-- `XHS_API_KEY` - 火山引擎 API Key
-
-**可选配置**：
-- `XHS_API_ENDPOINT` - API 端点（默认：https://ark.cn-beijing.volces.com/api/v3）
-- `XHS_MODEL` - 文本模型（默认：doubao-seed-1-8-251228）
-- `XHS_IMAGE_MODEL` - 图片模型（默认：doubao-seedream-4-5-251128）
-- `XHS_MCP_URL` - MCP 服务端地址
-- `XHS_MCP_TOOL` - MCP 工具名称（默认：publish_content）
-- `XHS_DEFAULT_ACCOUNT` - 默认账号
-- `XHS_DEFAULT_WORD_COUNT` - 默认字数（默认：500）
-- `XHS_OUTPUT_DIR` - 输出目录（默认：./output）
-
-## 工作流程
-
-1. **输入** - 提供主题、账号、字数、背景
-2. **生成内容** - AI 生成标题、正文、标签（二极管标题法）
-3. **生成图片** - AI 生成封面和内容图（火山引擎）
-4. **预览确认** - 浏览器预览，确认发布
-5. **发布** - 立即发布或定时发布
-
-## 配置说明
-
-### 必需配置
-
-#### 火山引擎 API Key
-
-用于调用豆包大模型生成内容和图片。
-
-**配置方式**（任选一种）：
-
-1. **.env 文件**（推荐）：
-   ```env
-   XHS_API_KEY=你的火山引擎 API Key
-   ```
-
-2. **环境变量**：
-   ```bash
-   export XHS_API_KEY="你的火山引擎 API Key"
-   ```
-
-3. **运行时输入**：
-   运行程序时，会提示你输入 API Key
-
-**获取方法**：
-1. 访问 [火山引擎](https://console.volcengine.com/)
-2. 创建应用并获取 API Key
-
-### 可选配置
-
-#### MCP 服务端
-
-如果需要实际发布到小红书，需要配置 MCP 服务端。
-
-**配置方式**：
-
-1. **.env 文件**：
-   ```env
-   XHS_MCP_URL=http://your-mcp-server/mcp
-   XHS_MCP_TOOL=publish_content
-   ```
-
-2. **环境变量**：
-   ```bash
-   export XHS_MCP_URL="http://your-mcp-server/mcp"
-   export XHS_MCP_TOOL="publish_content"
-   ```
-
-## 输出
-
-程序会在以下目录生成文件：
-
-- `output/` - 生成的图片和内容
-- `history.json` - 发布历史记录
-
-## 示例
-
-### 生成一篇关于 AI 的笔记
-
-```bash
-python run.py -t "AI写作工具" -a "张三" -w 600
-```
-
-### 快速发布
-
-```bash
-python run.py -t "效率工具推荐" -q
-```
-
-### 只生成不发布
-
-```bash
-python run.py -t "产品评测" -g
-```
-
-## 依赖
-
-- Python 3.7+
-- requests
-- openai
-
-## 故障排查
-
-### 问题：API 调用失败
-
-**解决**：检查 API Key 是否正确，网络连接是否正常。
-
-### 问题：图片生成失败
-
-**解决**：检查火山引擎 API 配置，确保有足够的配额。
-
-### 问题：预览无法打开
-
-**解决**：确保浏览器可用，或手动打开 `output/preview.html`。
-
-## 许可证
-
-MIT License
-
-## 贡献
-
-欢迎提交 Issue 和 Pull Request！
-
-## 联系方式
-
-- GitHub: https://github.com/vinwang/xiaohongshu-automation
 
 ---
 
-## 两种使用方式对比
+## Skill Directory
 
-| 特性 | SKILL.md（内容规范） | Python 程序（自动化） |
-|------|---------------------|---------------------|
-| **用途** | 学习创作规范、手动创作参考 | 自动生成和发布 |
-| **输出** | 规范和指导文档 | 实际的笔记内容和图片 |
-| **自动化程度** | 手动 | 完全自动化 |
-| **适用场景** | 学习小红书创作 | 批量生产内容 |
-| **需要 API Key** | 否 | 是（火山引擎） |
-| **内容质量** | 依赖人工 | 依赖 AI，但有质量检查 |
-| **发布功能** | 无 | 有（模拟/MCP/浏览器） |
-| **文件位置** | `SKILL.md` | `run.py` + `src/` |
+```
+skills/
+├── xhs-auth/
+│   ├── SKILL.md                  # Auth skill contract
+│   └── evals/
+│       ├── evals.json            # 3 eval cases (qrcode, cookie, max-retry)
+│       └── files/
+│           └── sample-cookies.json
+├── xhs-search-extract/
+│   ├── SKILL.md                  # Search & extract contract
+│   └── evals/
+│       └── evals.json            # 4 eval cases (happy path, empty, unauth, timeout)
+├── xhs-publish/
+│   ├── SKILL.md                  # Publish contract
+│   └── evals/
+│       └── evals.json            # 4 eval cases (happy path, invalid, policy, unauth)
+└── xhs-orchestrator/
+    ├── SKILL.md                  # Workflow orchestration contract
+    └── evals/
+        └── evals.json            # 3 eval cases (search-only, full pipeline, auth failure)
+```
 
-**推荐使用流程**：
+---
 
-1. **新手入门**：先阅读 `SKILL.md` 了解小红书内容创作规范
-2. **手动创作**：根据规范手动创作几篇笔记，熟悉规则
-3. **自动化生成**：使用 Python 程序批量生成内容，提高效率
-4. **质量把控**：对比手动创作和自动生成的效果，优化内容质量
+## CI / CD
+
+The GitHub Actions workflow triggers on every change to `skills/**`, `tools/**`, or `config/**`:
+
+1. Validates all JSON schemas
+2. Installs `agent-skills-eval`
+3. Runs baseline evals with strict mode
+4. Generates HTML report artifact
+5. Fails the build if pass rate < 80%
+
+```yaml
+# .github/workflows/skill-eval.yml
+on:
+  pull_request:
+    paths: ['skills/**', 'tools/**', 'config/**']
+  push:
+    branches: [main]
+```
+
+---
+
+## Error Code Reference
+
+| Code | Severity | Auto-Recoverable | Recovery Action |
+|:---|:---|:---|:---|
+| `ELEMENT_NOT_FOUND` | recoverable | Yes (fallback selectors) | Try fallbacks → refresh → switch viewport |
+| `TIMEOUT` | recoverable | Yes (exponential retry) | Retry with 2x delay, max 3 |
+| `UNAUTHENTICATED` | recoverable | Yes (call xhs-auth) | Delegate to `xhs-auth.authenticate` |
+| `RATE_LIMITED` | recoverable | Yes (wait 60s) | Sleep 60s, retry, escalate |
+| `SEARCH_UNAVAILABLE` | recoverable | Yes (refresh retry) | Refresh and retry x2 |
+| `SELECTOR_OBSOLETE` | fatal | No | Human-in-the-loop maintenance |
+| `AUTH_MAX_RETRY` | fatal | No | Manual authentication required |
+| `INVALID_INPUT` | recoverable | Yes (request clarification) | Return specific missing fields |
+| `CONTENT_POLICY_VIOLATION` | fatal | No | Human review required |
+| `PERMISSION_DENIED` | fatal | No | Reject immediately, log audit |
+| `WORKFLOW_BLOCKED` | fatal | No | Fix auth then retry workflow |
+
+---
+
+## Design Principles
+
+1. **Single Responsibility** — Each skill does one thing and does it well.
+2. **Explicit Contracts** — SKILL.md is the API. If it is not in the skill contract, it is not supported.
+3. **Fail Loud, Recover Safe** — Every error has a severity, a code, and a suggested recovery path. No silent failures.
+4. **State is Truth** — The session state file is the single source of truth. Skills read it, update it, and persist it.
+5. **Agent Agnostic** — SKILL.md uses abstract tool names (`browser_action`, `data_extract`). The adapter maps them to Playwright, Puppeteer, or a real CDP agent.
+6. **Eval First** — Every skill ships with evals before it ships to production. If you cannot test it, you cannot trust it.
+
+---
+
+## License
+
+MIT
